@@ -86,6 +86,29 @@ nav button.on{color:var(--pri);font-weight:700}
 var KEY='custody_v1',PK='custody_pin_v1',TK='custody_theme';
 var D=load(),page='home',addType='c',edit=null,filt={q:'',t:'',m:''};
 function load(){try{var d=JSON.parse(localStorage.getItem(KEY));if(d&&d.items)return d}catch(e){}return{items:[],cats:['مواد','عمالة','نقل ومواصلات','أكل وشرب','أدوات','كهرباء','سباكة','أخرى'],sites:[],srcs:[]}}
+function isS(v,n){return typeof v==='string'&&v.length<=n}
+function optS(v,n){return v===undefined||v===null||isS(v,n)}
+function validate(d){
+if(!d||typeof d!=='object'||Array.isArray(d))return 'مش ملف نسخة صالح';
+if(!Array.isArray(d.items))return 'قائمة الحركات ناقصة';
+if(d.items.length>50000)return 'عدد الحركات كبير جدا';
+var ids={},out={items:[],cats:[],sites:[],srcs:[]},i,x,k,a;
+for(i=0;i<d.items.length;i++){x=d.items[i];var n=i+1;
+if(!x||typeof x!=='object'||Array.isArray(x))return 'الحركة رقم '+n+' مش صالحة';
+if(x.type!=='c'&&x.type!=='e'&&x.type!=='r')return 'نوع الحركة رقم '+n+' غلط';
+if(typeof x.amt!=='number'||!isFinite(x.amt)||x.amt<0||x.amt>1e12)return 'مبلغ الحركة رقم '+n+' غلط';
+if(typeof x.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(x.date)||isNaN(Date.parse(x.date)))return 'تاريخ الحركة رقم '+n+' غلط';
+if(typeof x.id!=='string'||!/^[A-Za-z0-9_-]{1,40}$/.test(x.id))return 'رقم الحركة رقم '+n+' غلط';
+if(ids[x.id])return 'رقم حركة مكرر: '+n;ids[x.id]=1;
+if(x.ts!==undefined&&(typeof x.ts!=='number'||!isFinite(x.ts)))return 'وقت الحركة رقم '+n+' غلط';
+if(!optS(x.src,300)||!optS(x.cat,300)||!optS(x.site,300)||!optS(x.note,2000))return 'نص الحركة رقم '+n+' غلط';
+var o={id:x.id,type:x.type,amt:x.amt,date:x.date,ts:x.ts===undefined?0:x.ts,src:x.src||'',note:x.note||''};
+if(x.type==='e'){o.cat=x.cat||'';o.site=x.site||''}
+out.items.push(o)}
+var lists=['cats','sites','srcs'];
+for(k=0;k<3;k++){a=d[lists[k]];if(a===undefined||a===null)continue;if(!Array.isArray(a)||a.length>5000)return 'قائمة '+lists[k]+' غلط';
+for(i=0;i<a.length;i++){if(!isS(a[i],300))return 'قائمة '+lists[k]+' فيها عنصر غلط';out[lists[k]].push(a[i])}}
+return {ok:out}}
 function save(){localStorage.setItem(KEY,JSON.stringify(D))}
 function $(s,r){return (r||document).querySelector(s)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
@@ -105,7 +128,7 @@ var sub=[dstr(x.date)];if(x.type==='e'){if(x.cat)sub.push(x.cat);if(x.site)sub.p
 var title=x.type==='c'?('من '+(x.src||'—')):(x.type==='r'?('رد إلى '+(x.src||'—')):(x.note||x.cat||'مصروف'));
 if(x.type==='e'&&x.note)sub.push('');
 if(x.type==='c'&&x.note)sub.push(x.note);
-return '<div class="row" data-id="'+x.id+'"><div class="ic '+x.type+'">'+ICON[x.type]+'</div><div class="m"><b>'+esc(title)+'</b><small>'+esc(sub.filter(Boolean).join(' · '))+'</small></div><div class="a '+cls+'">'+sign+fm(x.amt)+'</div></div>'}
+return '<div class="row" data-id="'+esc(x.id)+'"><div class="ic '+x.type+'">'+ICON[x.type]+'</div><div class="m"><b>'+esc(title)+'</b><small>'+esc(sub.filter(Boolean).join(' · '))+'</small></div><div class="a '+cls+'">'+sign+fm(x.amt)+'</div></div>'}
 // pages
 function home(){var s=sums(D.items),b=balTxt(s.bal),h='';
 h+='<div class="card bal"><small>'+b.t+'</small><div class="n '+b.k+'">'+fm(Math.abs(s.bal))+'</div><small>جنيه</small></div>';
@@ -131,7 +154,7 @@ return h+'</div>'}
 function months(){var m={};D.items.forEach(function(x){m[x.date.slice(0,7)]=1});return Object.keys(m).sort().reverse()}
 function logP(){var h='<div class="card noprint"><input id="q" placeholder="🔍 بحث (اسم، ملاحظة، موقع...)" value="'+esc(filt.q)+'">';
 h+='<div style="display:flex;gap:8px;margin-top:8px"><select id="ft"><option value="">كل الأنواع</option><option value="c"'+(filt.t==='c'?' selected':'')+'>العهدة</option><option value="e"'+(filt.t==='e'?' selected':'')+'>المصروفات</option><option value="r"'+(filt.t==='r'?' selected':'')+'>المردود</option></select>';
-h+='<select id="fm"><option value="">كل الشهور</option>'+months().map(function(m){return '<option value="'+m+'"'+(filt.m===m?' selected':'')+'>'+m+'</option>'}).join('')+'</select></div></div>';
+h+='<select id="fm"><option value="">كل الشهور</option>'+months().map(function(m){return '<option value="'+esc(m)+'"'+(filt.m===m?' selected':'')+'>'+esc(m)+'</option>'}).join('')+'</select></div></div>';
 var l=sorted(D.items).filter(function(x){if(filt.t&&x.type!==filt.t)return false;if(filt.m&&x.date.slice(0,7)!==filt.m)return false;if(filt.q){var s=[x.src,x.cat,x.site,x.note,x.amt].join(' ').toLowerCase();if(s.indexOf(filt.q.toLowerCase())<0)return false}return true});
 var s=sums(l);
 h+='<div class="card"><div class="mut" style="margin-bottom:6px">'+l.length+' حركة · عهدة '+fm(s.c)+' · مصروف '+fm(s.e)+' · مردود '+fm(s.r)+'</div>'+(l.length?l.map(rowH).join(''):'<div class="empty">مفيش حركات</div>')+'<div class="mut noprint" style="margin-top:8px">دوس على أي حركة عشان تعدلها أو تحذفها</div></div>';
@@ -150,6 +173,7 @@ return '<div class="card"><h2>نسخة احتياطية</h2><p class="mut">بي�
 +'<div class="card"><h2>الخطر</h2><button class="btn red" id="wipe">مسح كل البيانات</button></div><p class="mut" style="text-align:center">'+D.items.length+' حركة محفوظة</p>'}
 function render(){var el=$('#app');el.innerHTML=({home:home,add:addP,log:logP,rep:repP,set:setP})[page]();
 document.querySelectorAll('nav button').forEach(function(b){b.classList.toggle('on',b.dataset.p===page)});bind();window.scrollTo(0,0)}
+function render0(){home();logP();repP()}
 function go(p){if(p!=='add')edit=null;page=p;render()}
 function bind(){
 document.querySelectorAll('.row[data-id]').forEach(function(r){r.onclick=function(){edit=r.dataset.id;page='add';render()}});
@@ -162,9 +186,16 @@ var ft=$('#ft');if(ft)ft.onchange=function(){filt.t=ft.value;render()};
 var fm_=$('#fm');if(fm_)fm_.onchange=function(){filt.m=fm_.value;render()};
 var pb=$('#printBtn');if(pb)pb.onclick=function(){window.print()};
 var ej=$('#expJ');if(ej)ej.onclick=function(){dlFile('custody-backup-'+today()+'.json',JSON.stringify(D),'application/json');toast('اتحمّلت النسخة')};
-var ec=$('#expC');if(ec)ec.onclick=function(){var r=[['التاريخ','النوع','المبلغ','العهدة/الجهة','نوع المصروف','الموقع','ملاحظة']];sorted(D.items).reverse().forEach(function(x){r.push([x.date,LBL[x.type],x.amt,x.src||'',x.cat||'',x.site||'',x.note||''])});
-dlFile('custody-'+today()+'.csv','\ufeff'+r.map(function(a){return a.map(function(c){c=String(c);return /[",\n]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c}).join(',')}).join('\r\n'),'text/csv;charset=utf-8')};
-var ib=$('#impB'),iF=$('#impF');if(ib){ib.onclick=function(){iF.click()};iF.onchange=function(){var f=iF.files[0];if(!f)return;var fr=new FileReader();fr.onload=function(){try{var d=JSON.parse(fr.result);if(!d||!Array.isArray(d.items))throw 0;if(!confirm('هيتم استبدال البيانات الحالية بالنسخة ('+d.items.length+' حركة). تكمل؟'))return;D=d;D.cats=D.cats||[];D.sites=D.sites||[];D.srcs=D.srcs||[];save();toast('اتسترجعت');go('home')}catch(e){alert('الملف ده مش نسخة صالحة')}};fr.readAsText(f)}}
+var ec=$('#expC');if(ec)ec.onclick=function(){var r=[['التاريخ','النوع','المبلغ','العهدة/الجهة','نوع المصروف','الموقع','ملاحظة']];sorted(D.items).reverse().forEach(function(x){r.push([x.date,LBL[x.type],x.amt,x.src||'',x.cat||'',x.site||'',x.note||''].map(function(c,i){return i===2?c:csvSafe(c)}))});
+dlFile('custody-'+today()+'.csv','\ufeff'+r.map(function(a){return a.map(function(c){c=String(c);return /[",\n\r]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c}).join(',')}).join('\r\n'),'text/csv;charset=utf-8')};
+var ib=$('#impB'),iF=$('#impF');if(ib){ib.onclick=function(){iF.click()};iF.onchange=function(){var f=iF.files[0];if(!f)return;var fr=new FileReader();fr.onload=function(){var d,v;try{d=JSON.parse(fr.result)}catch(e){alert('الملف ده مش نسخة صالحة. البيانات الحالية ما اتغيرتش.');iF.value='';return}
+v=validate(d);if(!v.ok){alert('الملف ده مش نسخة صالحة ('+v+'). البيانات الحالية ما اتغيرتش.');iF.value='';return}
+if(!confirm('هيتم استبدال البيانات الحالية بالنسخة ('+v.ok.items.length+' حركة). هتتحمّل نسخة احتياطية من بياناتك الحالية الأول. تكمل؟')){iF.value='';return}
+var old=D,oldRaw=localStorage.getItem(KEY);
+if(old.items.length){dlFile('custody-before-restore-'+today()+'-'+Date.now()+'.json',JSON.stringify(old),'application/json')}
+try{localStorage.setItem('custody_prev_v1',JSON.stringify(old));D=v.ok;save();render0()}catch(e){D=old;try{if(oldRaw!==null)localStorage.setItem(KEY,oldRaw)}catch(e2){}alert('فشل الاسترجاع. بياناتك الحالية ما اتغيرتش.');iF.value='';return}
+iF.value='';toast('اتسترجعت');go('home')};
+fr.readAsText(f)}}
 var ps=$('#pinSet');if(ps)ps.onclick=function(){var p=prompt('اكتب رقم سري (4 أرقام أو أكتر)');if(!p)return;if(!/^\d{4,12}$/.test(p)){alert('أرقام بس، 4 على الأقل');return}if(prompt('اكتبه تاني للتأكيد')!==p){alert('مش متطابق');return}hash(p).then(function(h){localStorage.setItem(PK,h);toast('اتفعّل الرقم السري');render()})};
 var po=$('#pinOff');if(po)po.onclick=function(){if(confirm('تلغي الرقم السري؟')){localStorage.removeItem(PK);render()}};
 var w=$('#wipe');if(w)w.onclick=function(){if(confirm('هتمسح كل الحركات نهائي. متأكد؟')&&confirm('تأكيد أخير: مسح كل البيانات؟ خد نسخة احتياطية الأول لو محتاجها.')){D={items:[],cats:D.cats,sites:[],srcs:[]};save();go('home')}}}
@@ -177,6 +208,7 @@ addUniq(D.srcs,src);
 if(edit){var x=D.items.filter(function(i){return i.id===edit})[0];Object.keys(x).forEach(function(k){if(k!=='id'&&k!=='ts')delete x[k]});for(var k in o)x[k]=o[k];edit=null;toast('اتعدّلت')}
 else{o.id=uid();o.ts=Date.now();D.items.push(o);toast('اتسجّلت ✔')}
 save();go('home')}
+function csvSafe(c){c=String(c==null?'':c);return /^[\s]*[=+\-@\t\r]/.test(c)?"'"+c:c}
 function dlFile(n,t,m){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:m}));a.download=n;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},500)}
 function hash(s){if(window.crypto&&crypto.subtle){return crypto.subtle.digest('SHA-256',new TextEncoder().encode('custody:'+s)).then(function(b){return Array.prototype.map.call(new Uint8Array(b),function(x){return('0'+x.toString(16)).slice(-2)}).join('')})}var h=0;for(var i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return Promise.resolve('x'+h)}
 document.querySelectorAll('nav button').forEach(function(b){b.onclick=function(){go(b.dataset.p)}});
